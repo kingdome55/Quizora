@@ -2,6 +2,32 @@
 
 本项目采用语义化版本。当前处于公开测试阶段（0.x），接口与行为仍可能调整。
 
+## [0.7.20] - 2026-12-17
+
+### Fixed（静默作答跳动/卡顿、自动滚动不生效）
+
+- **作答时跳动**：`cx-fill.js` 移除了所有 `scrollIntoView()` 与会滚动的 `focus()`（选项点击、填空输入、保存按钮、富文本/编辑器聚焦），统一改为 `focus({ preventScroll: true })`；写入答案时页面不再上下跳动。
+- **自动滚动不生效**：`scrollables()` 不再只识别 `overflow-y:auto/scroll`，改为识别 window / `scrollingElement` / `body` 以及任意 `scrollHeight > clientHeight` 的内部容器（含 `overflow:hidden` 的程序滚动容器），按可滚动范围从大到小排序，并实际校验 `scrollTop` 是否移动。
+- **滚动平滑**：滚动改为逐帧缓动（`requestAnimationFrame`，约 160-170ms 一屏），不再整屏瞬跳；启动预加载与“无新题”回位同样使用缓动。
+- **减少无用滚动**：按需进入下一批时最多向下探测 3 屏，若没有新题会平滑回到探测前的位置再结束，不把页面留在底部。
+- **降低卡顿**：作答推进后不再每轮 `invalidate()` 清空标签缓存并重扫全页；只在滚动/翻页后刷新。滚动容器识别不再对每个 div 调用 `getComputedStyle`。
+
+### Changed（默认设置）
+
+- 默认设置改为静默作答：`dryRun: false`（关闭演练模式）、`model: 'deepseek-chat'`。
+- 除 `examSkipAnswered: true`（跳过已作答）外，行为开关全部默认关闭：`examScrollLoad: false`、`pageHud: false`、`eduAutoUnlock: false`。
+- `eduReferenceNoRecord: true`（头歌只读已显示/缓存答案、不主动调用查看接口）保留开启，避免消耗金币/留下查看记录。
+- 新增配置版本 `settingsVersion: 2`：旧版本已保存的配置（演练模式开、deepseek-flash、启动滚动等）会在升级后一次性迁移到上述新默认，保留 API Key、Base URL 等用户数据；迁移后用户手动修改不会再被覆盖。
+- 面板模型下拉默认项调整为 `deepseek-chat（默认）`。
+
+### Tested
+
+- `cx-fill`：选项点击/填空写入不调用 `scrollIntoView`，`focus` 带 `preventScroll: true`，5/5 通过。
+- 滚动：window 与内部 div 容器均多步平滑滚动、触发懒加载、填完 2 题；关闭启动滚动加载仍能按需加载下一题，全部通过（含 rAF 模拟路径）。
+- 分页：“下一题”按钮点击后填完第 2 题，通过。
+- 配置：默认值 7 项 + 旧配置迁移 9 项全部通过。
+- 0.7.18/0.7.19 的 HUD、角标、页面无标识回归通过。
+
 ## [0.7.19] - 2026-12-17
 
 ### Fixed（学习通滚动加载卡顿/不生效、关闭后无法自动下一题）

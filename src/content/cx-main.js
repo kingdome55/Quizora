@@ -21,15 +21,28 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rand = (min, max) => Math.floor(min + Math.random() * Math.max(1, max - min));
 
+  function winSe() {
+    return document.scrollingElement || document.documentElement || document.body || null;
+  }
+
+  function winTop() {
+    return window.scrollY || winSe()?.scrollTop || document.body?.scrollTop || 0;
+  }
+
   function scrollRange(c) {
-    const height = c.win
-      ? window.innerHeight || document.documentElement?.clientHeight || 0
-      : c.el.clientHeight;
-    const scrollHeight = c.win
-      ? document.scrollingElement?.scrollHeight || document.documentElement?.scrollHeight || 0
-      : c.el.scrollHeight;
-    const top = c.win ? window.scrollY || document.scrollingElement?.scrollTop || 0 : c.el.scrollTop;
-    return { top, max: Math.max(0, scrollHeight - height), height };
+    if (c.win) {
+      const height = Number(window.innerHeight || document.documentElement?.clientHeight) || 0;
+      const se = winSe();
+      const scrollHeight = Math.max(
+        Number(se?.scrollHeight) || 0,
+        Number(document.documentElement?.scrollHeight) || 0,
+        Number(document.body?.scrollHeight) || 0
+      );
+      return { top: Number(winTop()) || 0, max: Math.max(0, scrollHeight - height), height };
+    }
+    const height = Number(c.el.clientHeight) || 0;
+    const scrollHeight = Number(c.el.scrollHeight) || 0;
+    return { top: Number(c.el.scrollTop) || 0, max: Math.max(0, scrollHeight - height), height };
   }
 
   function setScroll(c, y) {
@@ -39,8 +52,11 @@
         window.scrollTo(0, target);
       } catch {}
       try {
-        const se = document.scrollingElement || document.documentElement;
-        if (se && Math.abs((window.scrollY || se.scrollTop) - target) > 2) se.scrollTop = target;
+        if (Math.abs(winTop() - target) > 2) {
+          const se = winSe();
+          if (se) se.scrollTop = target;
+          if (document.body && Math.abs(winTop() - target) > 2) document.body.scrollTop = target;
+        }
       } catch {}
       return;
     }
@@ -49,45 +65,84 @@
     } catch {}
   }
 
-  // 找到真正的滚动容器：学习通常见是内部 div 滚动，window.scrollTo 对它们无效。
+  // 找到真正的滚动容器：学习通可能是 window、body，或任意内部可滚动元素（包括 overflow:hidden 的程序滚动容器）。
   function scrollables() {
     const out = [];
     const seen = new Set();
     const add = (el, win) => {
       if (!el || seen.has(el)) return;
       const probe = { el, win };
-      const { top, max, height } = scrollRange(probe);
-      if (max <= 24 || height < 120) return;
+      const { max, height } = scrollRange(probe);
+      if (!Number.isFinite(max) || max <= 24 || height < 100) return;
       seen.add(el);
-      out.push({ ...probe, initial: top, range: max });
+      out.push({ ...probe, range: max });
     };
-    add(document.scrollingElement || document.documentElement, true);
-    try {
-      if (document.body && document.body.scrollHeight > document.body.clientHeight + 24) {
-        const style = getComputedStyle(document.body);
-        if (/(auto|scroll|overlay)/.test(style.overflowY)) add(document.body, false);
-      }
-    } catch {}
+    add(winSe(), true);
+    if (document.body) add(document.body, false);
     let nodes = [];
     try {
       nodes = [...document.querySelectorAll('div, section, main, article')];
     } catch {}
     for (const el of nodes) {
       if (!el || el.closest?.('.__wg_hud')) continue;
-      if (el.clientHeight < 140 || el.clientWidth < 120) continue;
+      if (el.clientHeight < 100 || el.clientWidth < 100) continue;
       if (el.scrollHeight <= el.clientHeight + 24) continue;
-      let style;
-      try {
-        style = getComputedStyle(el);
-      } catch {
-        continue;
-      }
-      if (!/(auto|scroll|overlay)/.test(style.overflowY)) continue;
       add(el, false);
     }
     const winItems = out.filter((c) => c.win);
     const innerItems = out.filter((c) => !c.win).sort((a, b) => b.range - a.range);
     return [...winItems, ...innerItems];
+  }
+
+  function nextFrame(fn) {
+    try {
+      if (typeof requestAnimationFrame === 'function') return requestAnimationFrame(fn);
+    } catch {}
+    return setTimeout(fn, 16);
+  }
+
+  // 逐帧平滑滚动，避免整屏跳到底带来的跳动与卡顿。
+  async function animateScroll(c, from, to, duration = 170) {
+    if (Math.abs(to - from) < 1) return;
+    const hasRaf = (() => {
+      try {
+        return typeof requestAnimationFrame === 'function';
+      } catch {
+        return false;
+      }
+    })();
+    if (!hasRaf) {
+      setScroll(c, to);
+      await sleep(60);
+      return;
+    }
+    await new Promise((resolve) => {
+      const startedAt = Date.now();
+      const step = () => {
+        if (!running) {
+          resolve();
+          return;
+        }
+        const t = Math.min(1, (Date.now() - startedAt) / Math.max(1, duration));
+        const eased = 1 - Math.pow(1 - t, 3);
+        setScroll(c, from + (to - from) * eased);
+        if (t < 1) nextFrame(step);
+        else resolve();
+      };
+      nextFrame(step);
+    });
+    setScroll(c, to);
+  }
+
+  function snapshotScroll() {
+    return scrollables().map((c) => ({ c, top: scrollRange(c).top }));
+  }
+
+  async function restoreScroll(snap) {
+    for (const item of snap) {
+      const cur = scrollRange(item.c);
+      if (Math.abs(cur.top - item.top) > 2) await animateScroll(item.c, cur.top, item.top, 140);
+    }
   }
 
   // 启动时渐进滚动到底再回到原位，触发懒加载，避免一次跳到底造成卡顿。
@@ -96,18 +151,25 @@
     for (const c of containers) {
       const start = scrollRange(c).top;
       let y = start;
+      let moved = false;
       const startedAt = Date.now();
       for (let step = 0; step < 48; step += 1) {
-        if (!running || tk !== token || Date.now() - startedAt > 7000) break;
+        if (!running || tk !== token || Date.now() - startedAt > 8000) break;
         const cur = scrollRange(c);
         if (y >= cur.max - 2) break;
         const stride = Math.max(240, Math.floor(cur.height * 0.75));
-        y = Math.min(cur.max, y + stride);
-        setScroll(c, y);
-        await sleep(110);
+        const next = Math.min(cur.max, y + stride);
+        if (next <= y + 2) break;
+        await animateScroll(c, cur.top, next, 160);
+        await sleep(70);
+        const after = scrollRange(c);
+        if (after.top <= y + 2 && step === 0) break;
+        if (after.top > start + 2) moved = true;
+        y = Math.max(y, after.top);
       }
-      await sleep(120);
-      setScroll(c, start);
+      if (moved) {
+        await animateScroll(c, scrollRange(c).top, start, 140);
+      }
     }
   }
 
@@ -116,14 +178,15 @@
     const containers = scrollables();
     for (const c of containers) {
       if (!running || tk !== token) return false;
-      const cur = scrollRange(c);
-      if (cur.top >= cur.max - 4) continue;
-      const stride = Math.max(240, Math.floor(cur.height * 0.75));
-      const next = Math.min(cur.max, cur.top + stride);
-      if (next <= cur.top + 2) continue;
-      setScroll(c, next);
-      await sleep(160);
-      return true;
+      const before = scrollRange(c);
+      if (before.top >= before.max - 4) continue;
+      const stride = Math.max(260, Math.floor(before.height * 0.75));
+      const next = Math.min(before.max, before.top + stride);
+      if (next <= before.top + 2) continue;
+      await animateScroll(c, before.top, next, 170);
+      await sleep(70);
+      const after = scrollRange(c);
+      if (after.top > before.top + 2) return true;
     }
     return false;
   }
@@ -266,7 +329,6 @@
       await ensureDone();
       let nextClicks = 0;
       let stalledClicks = 0;
-      let emptyScrolls = 0;
 
       for (let pass = 0; pass < 80; pass += 1) {
         if (!running || tk !== token) return;
@@ -287,7 +349,6 @@
           return;
         }
         total = Math.max(total, scan.count);
-        if (scan.questions.some((q) => !seen.has(q.key))) emptyScrolls = 0;
         report('整卷模式', `识别 ${scan.count} 题 · 已填 ${filled}`, 'work');
 
         let acted = false;
@@ -344,8 +405,7 @@
 
         if (!running || tk !== token) return;
         if (acted) {
-          await sleep(250);
-          A.invalidate?.();
+          await sleep(220);
           continue;
         }
 
@@ -376,19 +436,24 @@
           if (stalledClicks < 2) continue;
         }
 
-        // 2) 懒加载长页面：关闭启动滚动时也逐屏加载下一批，保证能自动继续下一题
-        const scrolled = await scrollNextBatch(tk);
-        if (scrolled) {
-          await sleep(220);
+        // 2) 懒加载长页面：逐屏平滑加载下一批；若连续 2 屏都没有新题，平滑回到原位置并结束。
+        const beforeScroll = snapshotScroll();
+        let foundNew = false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const scrolled = await scrollNextBatch(tk);
+          if (!scrolled) break;
+          await sleep(160);
           A.invalidate?.();
           const rescan = A.scan();
           if (rescan.questions.some((q) => !seen.has(q.key))) {
-            emptyScrolls = 0;
-            continue;
+            foundNew = true;
+            break;
           }
-          emptyScrolls += 1;
-          if (emptyScrolls < 6) continue;
         }
+        if (foundNew) {
+          continue;
+        }
+        await restoreScroll(beforeScroll);
         break;
       }
 

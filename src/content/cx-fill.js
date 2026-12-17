@@ -6,7 +6,7 @@
 
   function setNativeValue(el, value) {
     if (el.isContentEditable) {
-      el.focus();
+      focusNoScroll(el);
       el.textContent = value;
       el.dispatchEvent(new InputEvent('input', { bubbles: true }));
       return;
@@ -23,9 +23,14 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  function focusNoScroll(el) {
+    try {
+      el?.focus?.({ preventScroll: true });
+    } catch {}
+  }
+
   function clickBox(box) {
     if (!box) return;
-    box.scrollIntoView({ block: 'center', inline: 'center' });
     try {
       box.click();
     } catch {
@@ -217,10 +222,7 @@
     if (!cell) return;
     const targets = [cell, ...findBlankBoxes(cell)];
     for (const target of targets) {
-      try {
-        target.scrollIntoView({ block: 'center', inline: 'center' });
-        target.focus?.();
-      } catch {}
+      focusNoScroll(target);
       for (const type of [
         'pointerover',
         'pointerenter',
@@ -265,7 +267,7 @@
     if (box) {
       try {
         box.tabIndex = 0;
-        box.focus();
+        focusNoScroll(box);
         box.contentEditable = 'true';
       } catch {}
       return { el: box, visual: true };
@@ -316,8 +318,7 @@
     const input = textInputIn(cell);
     if (input) {
       try {
-        input.scrollIntoView({ block: 'center', inline: 'center' });
-        input.focus?.();
+        focusNoScroll(input);
         setNativeValue(input, text);
         return true;
       } catch {}
@@ -326,7 +327,7 @@
     const editable = cell.querySelector('[contenteditable="true"]');
     if (editable) {
       try {
-        editable.focus();
+        focusNoScroll(editable);
         setNativeValue(editable, text);
         return true;
       } catch {}
@@ -397,8 +398,7 @@
       }
       if (hit.visual) visual = true;
       try {
-        hit.el.scrollIntoView({ block: 'center', inline: 'center' });
-        hit.el.focus?.();
+        focusNoScroll(hit.el);
         setNativeValue(hit.el, list[i]);
         hit.el.blur?.();
         filled.add(i);
@@ -462,7 +462,7 @@
     }
 
     if (q.editable) {
-      q.editable.focus();
+      focusNoScroll(q.editable);
       q.editable.innerHTML = toHtml(text);
       q.editable.dispatchEvent(new InputEvent('input', { bubbles: true }));
       ok = true;
@@ -472,7 +472,6 @@
     if (editor?.setContent) {
       try {
         editor.setContent(text);
-        editor.focus?.();
         ok = true;
       } catch {}
     }
@@ -483,7 +482,6 @@
         const byId = id && window.UE?.getEditor ? window.UE.getEditor(id) : null;
         if (byId?.setContent) {
           byId.setContent(text);
-          byId.focus?.();
           ok = true;
         }
       } catch {}

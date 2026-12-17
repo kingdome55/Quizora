@@ -12,7 +12,7 @@ function currentModel() {
 }
 
 function fillModelSelect(cfg) {
-  const model = cfg.model || 'deepseek-flash';
+  const model = cfg.model || 'deepseek-chat';
   const select = document.getElementById('model');
   const customWrap = document.getElementById('customModelWrap');
   const customInput = document.getElementById('modelCustom');
