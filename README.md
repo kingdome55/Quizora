@@ -7,7 +7,7 @@
 <p align="center">在已打开的答题页面上自动识别整卷题目、调用大模型判题并填写答案 —— 不自动交卷。</p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.17-6D28D9" />
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.18-6D28D9" />
   <img alt="manifest" src="https://img.shields.io/badge/Manifest-V3-2563EB" />
   <img alt="platform" src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Side%20Panel-10B981" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-10B981" />
@@ -35,7 +35,7 @@
 - **大模型判题**：兼容 OpenAI 接口，默认 DeepSeek；支持自定义 Base URL、模型与 Key。
 - **跳过已作答**：按页面 URL 隔离记录，开启后不覆盖已有答案。
 - **演练模式**：只显示建议、不写入答案，默认开启。
-- **页面悬浮提示可选**：左下角状态卡片与头歌角标默认关闭，需要时在设置里勾选“页面悬浮提示”。
+- **页面无标识**：不在页面插入“已填/跳过/失败”徽标或选项高亮边框；状态只在侧边栏日志显示。左下角状态卡片与头歌角标默认关闭，需要时在设置里勾选“页面悬浮提示”。
 - **不自动提交**：填完后提示检查并手动交卷。
 - **诊断能力**：探测快照、各 frame 汇总、注入自检、单题异常日志。
 
@@ -63,7 +63,7 @@
 
 ### 方式一：使用发布包（推荐）
 
-1. 下载安装包：[GitHub Release v0.7.17](https://github.com/kingdome55/Quizora/releases/download/v0.7.17/quizora-v0.7.17.zip)（备用：[仓库内 ZIP](release/quizora-v0.7.17.zip)）。
+1. 下载安装包：[GitHub Release v0.7.18](https://github.com/kingdome55/Quizora/releases/download/v0.7.18/quizora-v0.7.18.zip)（备用：[仓库内 ZIP](release/quizora-v0.7.18.zip)）。
 2. **完整解压**到一个固定目录，例如 `D:\Quizora\`。解压后该目录里应直接看到 `manifest.json`。
 3. 打开 `edge://extensions`（Chrome 为 `chrome://extensions`）。
 4. 打开右上角“开发人员模式”。
@@ -164,7 +164,7 @@ release/                 发布包（ZIP）
 Get-ChildItem -Recurse -File -Filter *.js | ForEach-Object { node --check $_.FullName }
 Get-Content manifest.json -Raw | ConvertFrom-Json | Out-Null
 
-# 生产构建（生成 dist/ 与 release/quizora-v0.7.17.zip）
+# 生产构建（生成 dist/ 与 release/quizora-v0.7.18.zip）
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1
 ```
 

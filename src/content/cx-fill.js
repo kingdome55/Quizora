@@ -502,32 +502,8 @@
     return ok;
   }
 
-  function mark(q, status, note) {
-    try {
-      const el = q.el;
-      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-      let badge = el.querySelector(':scope > .__wg_cx_badge');
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = '__wg_cx_badge';
-        badge.style.cssText =
-          'position:absolute;top:6px;right:8px;z-index:5;font:600 11px/1.4 "Microsoft YaHei",sans-serif;' +
-          'padding:2px 7px;border-radius:9px;pointer-events:none;';
-        el.appendChild(badge);
-      }
-      const colors = {
-        ok: ['rgba(52,211,153,.16)', '#34d399'],
-        skip: ['rgba(251,191,36,.14)', '#fbbf24'],
-        fail: ['rgba(248,113,113,.14)', '#f87171']
-      };
-      const [bg, color] = colors[status] || colors.skip;
-      badge.textContent = { ok: '已填', skip: '跳过', fail: '失败' }[status] || status;
-      badge.style.background = bg;
-      badge.style.color = color;
-      badge.style.border = `1px solid ${color}66`;
-      badge.title = note || '';
-    } catch {}
-  }
+  // 不在题目上插入任何“已填/跳过/失败”浮标：页面保持干净，状态只在侧边栏日志显示。
+  function mark() {}
 
   function clearMarks() {
     document.querySelectorAll('.__wg_cx_badge').forEach((el) => el.remove());

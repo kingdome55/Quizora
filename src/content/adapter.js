@@ -245,24 +245,9 @@
     return false;
   }
 
-  let highlighted = null;
-  let originalStyle = null;
-  function highlight(index, options) {
-    clearHighlight();
-    const el = options?.[index]?.el;
-    if (!el) return;
-    originalStyle = { outline: el.style.outline, outlineOffset: el.style.outlineOffset };
-    el.style.setProperty('outline', '3px solid #a78bfa', 'important');
-    el.style.setProperty('outline-offset', '3px', 'important');
-    highlighted = el;
-  }
-  function clearHighlight() {
-    if (!highlighted) return;
-    highlighted.style.outline = originalStyle?.outline || '';
-    highlighted.style.outlineOffset = originalStyle?.outlineOffset || '';
-    highlighted = null;
-    originalStyle = null;
-  }
+  // 不在选项上添加任何高亮边框：浏览器页面不注入视觉标识。
+  function highlight() {}
+  function clearHighlight() {}
   function parse() {
     const counter = findCounter();
     const found = findOptions();

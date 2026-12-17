@@ -161,7 +161,7 @@ generic   → 任意 http/https
 | `cx-plain.js` | 纯文本 `A/B/C/D` 选项识别（支持 `A、`、`A.`、`A ` 三种前缀） |
 | `cx-adapter.js` | 整卷扫描核心：容器选择器、标签锚定、属性题型、控件反推、合并去重、题目构建、诊断快照 |
 | `cx-image.js` | 题目图片去重、转发下载、缩放（≤1024、JPEG 0.82） |
-| `cx-fill.js` | 选择点击、填空写入、富文本写入、保存按钮、徽标标记 |
+| `cx-fill.js` | 选择点击、填空写入、富文本写入、保存按钮（页面不插入任何徽标） |
 | `cx-main.js` | 整卷调度：滚动加载、最多 3 轮扫描、跳过已答、判题、写入、保存、进度、停止 |
 
 ## 6. 整卷扫描算法（cx-adapter）
@@ -222,7 +222,7 @@ generic   → 任意 http/https
    - 写完后如存在实例，再次同步隐藏 textarea。
 5. **跨 realm 安全**：`setNativeValue` 以 `el.tagName` 判断类型，并从 `el.ownerDocument.defaultView` 取对应构造器原型上的原生 setter（修复 `Illegal invocation`）。
 6. **保存**：考试模式下，若题目容器内存在文字恰好为“保存”的按钮则点击并等待 700ms；**不点交卷**。
-7. **标记**：题目右上角插入“已填 / 跳过 / 失败”徽标；`clearMarks()` 在每次启动时清理。
+7. **无页面标识（0.7.18）**：`mark()` 不再向题目插入“已填 / 跳过 / 失败”徽标，也不修改题目样式；状态只写入侧边栏日志。`clearMarks()` 仍会清理旧版遗留徽标。Wayground 的 `highlight()` 同样不再添加选项高亮边框。
 
 ## 8. 整卷调度（cx-main）
 
