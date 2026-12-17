@@ -61,6 +61,7 @@ function fillConfig(cfg) {
   $('dryRun').checked = Boolean(cfg.dryRun);
   $('examSkip').checked = cfg.examSkipAnswered !== false;
   $('examScroll').checked = cfg.examScrollLoad !== false;
+  $('pageHud').checked = cfg.pageHud === true;
   $('eduAutoUnlock').checked = Boolean(cfg.eduAutoUnlock);
   $('eduReferenceNoRecord').checked = cfg.eduReferenceNoRecord !== false;
 }
@@ -122,6 +123,7 @@ async function saveConfig({ notify = true } = {}) {
       dryRun: $('dryRun').checked,
       examSkipAnswered: $('examSkip').checked,
       examScrollLoad: $('examScroll').checked,
+      pageHud: $('pageHud').checked,
       eduAutoUnlock: $('eduAutoUnlock').checked,
       eduReferenceNoRecord: $('eduReferenceNoRecord').checked,
       useCache: true

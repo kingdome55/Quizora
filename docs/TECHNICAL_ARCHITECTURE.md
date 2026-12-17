@@ -51,7 +51,7 @@
 - **写入去重（0.7.16）**：API 写入（Monaco/CM/Ace `setValue`）后不再执行 DOM `insertText` 兜底，因为 `insertText` 会在光标处追加，是重复代码的直接来源；隐藏模型由背景跨 frame 查找可见编辑器并覆盖写入，仍无可见编辑器则停止，不点评测。
 - **无记录读取（0.7.10）**：默认 `eduReferenceNoRecord=true`，`edu-main` 优先读 `.answer-content` 或 `sessionStorage` 缓存，不调用 `get_answer_info` / `unlock_answer`；未命中时回退 AI。关闭该开关才恢复平台接口与可选自动解锁。
 - **冷却与停止**：`edu-adapter.cooldownText()` + `isDisabled()` 检测评测按钮冷却，`waitEvaluateReady`/`waitCooldown` 最多等待 90 秒；`stopRun` 向所有已启动 frame 广播 `WG_STOP` 并 `clearFrame`，修复停止后探测失败/重复开始被忽略。
-- **状态**：`edu-paste-ready.js`（隔离 world，top frame）发 `EDU_PASTE_READY`；收到 MAIN world 的 `VIEW_UNLOCKED` 后发 `EDU_VIEW_UNLOCKED`，徽标/侧边栏更新为“粘贴/查看限制已解除（含参考答案入口）”。
+- **状态**：`edu-paste-ready.js`（隔离 world，top frame）发 `EDU_PASTE_READY`；收到 MAIN world 的 `VIEW_UNLOCKED` 后发 `EDU_VIEW_UNLOCKED`，徽标/侧边栏更新为“粘贴/查看限制已解除（含参考答案入口）”。角标受 `pageHud` 设置控制（默认关闭）。
 - **边界**：`/exam` 不解锁；不修改答案内容、金币、成绩或评测状态。
 
 ### 1.2 头歌（EduCoder）自动答题链路（0.7.0–0.7.2，0.7.4 恢复）
@@ -66,7 +66,7 @@
 关键边界：
 
 - API Key 只存在于 background；内容脚本只能拿到判题结果。
-- panel 关闭不影响运行，HUD 常驻页面左下角。
+- panel 关闭不影响运行；HUD 默认关闭，仅在设置勾选“页面悬浮提示”后常驻页面左下角。
 - 所有内容脚本用 `if (window.__wg?.xxx) return;` 防重复注册；静态注入与动态注入可能重叠，但不会重复初始化。
 
 ## 2. 站点注册
@@ -241,7 +241,7 @@ start
   └─ finish：显示 X/Y、失败数、跳过数，提示手动提交
 ```
 
-停止方式：面板“停止”、HUD 停止、`Alt+Shift+S`、页面切换/标签关闭。
+停止方式：面板“停止”、HUD 停止（需开启“页面悬浮提示”）、`Alt+Shift+S`、页面切换/标签关闭。
 
 `settings.mode` 由 background 按路径判断：路径含 `/exam` 为 `exam`，否则 `work`；仅影响“是否点每题保存”。
 
@@ -312,7 +312,8 @@ manifest 权限：
 
 ## 12. HUD 与面板
 
-- HUD：`attachShadow` 自定义卡片，显示状态、明细、停止按钮；全局 id `__wg_hud`；`pickFrame` 会清理非选中 frame 的 HUD。
+- HUD：`attachShadow` 自定义卡片，显示状态、明细、停止按钮；全局 id `__wg_hud`；默认关闭，由设置 `pageHud` 控制（`setEnabled`）；`pickFrame` 会清理非选中 frame 的 HUD。
+- 头歌角标：`__wg_edu_badge`，读取 `wg_config_v1.pageHud` 并监听 `storage.onChanged`，默认不渲染。
 - 面板：深色侧边栏，含模型连接、运行参数、状态（站点/题号/缓存）、探测快照、日志（最多 100 条）。
 - 面板模型预设：`deepseek-flash`、`deepseek-v4-pro`、`deepseek-chat`、自定义；切换预设会同步 Base URL 并保存。
 

@@ -3,8 +3,11 @@
   if (/\/exam\b/i.test(location.pathname)) return;
 
   const BADGE_ID = '__wg_edu_badge';
+  const CONFIG_KEY = 'wg_config_v1';
   let viewUnlocked = false;
   let badgeActive = false;
+  // 默认不在页面上显示角标；只有设置里明确开启“页面悬浮提示”才渲染。
+  let hudEnabled = false;
 
   function badgeHtml(detail) {
     return (
@@ -23,6 +26,7 @@
   }
 
   function ensureBadge() {
+    if (!hudEnabled) return;
     const existing = document.getElementById(BADGE_ID);
     if (existing) {
       renderBadge(existing);
@@ -37,6 +41,23 @@
       'pointer-events:none;max-width:360px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)';
     renderBadge(el);
     (document.body || document.documentElement).appendChild(el);
+  }
+
+  function applyHudSetting(flag) {
+    hudEnabled = flag === true;
+    if (!hudEnabled) {
+      document.getElementById(BADGE_ID)?.remove();
+      return;
+    }
+    ensureBadge();
+  }
+
+  function readHudSetting() {
+    try {
+      chrome.storage?.local?.get(CONFIG_KEY)?.then?.((res) => {
+        applyHudSetting(res?.[CONFIG_KEY]?.pageHud === true);
+      });
+    } catch {}
   }
 
   window.addEventListener('quizora-edu-badge', (event) => {
@@ -56,11 +77,19 @@
     } catch {}
   });
 
+  try {
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== 'local' || !changes[CONFIG_KEY]) return;
+      applyHudSetting(changes[CONFIG_KEY].newValue?.pageHud === true);
+    });
+  } catch {}
+
+  readHudSetting();
   if (document.body) ensureBadge();
   else document.addEventListener('DOMContentLoaded', ensureBadge, { once: true });
   try {
     new MutationObserver(() => {
-      if (!document.getElementById(BADGE_ID)) ensureBadge();
+      if (hudEnabled && !document.getElementById(BADGE_ID)) ensureBadge();
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch {}
 

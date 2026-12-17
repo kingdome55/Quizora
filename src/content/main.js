@@ -87,6 +87,7 @@
     lastReport = '';
     current = { sig: null, clickedAt: 0, retried: false, counter: null, startedAt: Date.now() };
 
+    H.setEnabled?.(settings.pageHud === true);
     H.ensure();
     H.onStop(() => {
       if (running) halt('用户点击 HUD 停止', 'idle', '已停止');

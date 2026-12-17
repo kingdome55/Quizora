@@ -16,8 +16,23 @@
   let detailEl = null;
   let dotEl = null;
   let stopHandler = null;
+  // 默认不在页面上显示悬浮卡片；只有设置里明确开启才渲染。
+  let enabled = false;
+  let pending = null;
+
+  function remove() {
+    try {
+      host?.remove();
+    } catch {}
+    host = null;
+    root = null;
+    statusEl = null;
+    detailEl = null;
+    dotEl = null;
+  }
 
   function ensure() {
+    if (!enabled) return;
     if (host?.isConnected) return;
     host = document.createElement('div');
     host.id = '__wg_hud';
@@ -84,7 +99,10 @@
     });
   }
 
-  function set({ status, detail, tone = 'idle' }) {
+  function set(state) {
+    pending = state;
+    if (!enabled) return;
+    const { status, detail, tone = 'idle' } = state || {};
     ensure();
     statusEl.textContent = status || '待机';
     detailEl.textContent = detail || '';
@@ -93,9 +111,25 @@
     dotEl.style.color = color;
   }
 
+  // 设置里的“页面悬浮提示”开关：关闭时移除卡片且不再创建。
+  function setEnabled(flag) {
+    const next = flag === true;
+    if (next === enabled) {
+      if (next && pending) set(pending);
+      return;
+    }
+    enabled = next;
+    if (!next) {
+      remove();
+      return;
+    }
+    if (pending) set(pending);
+  }
+
   NS.hud = {
     ensure,
     set,
+    setEnabled,
     onStop(fn) {
       stopHandler = fn;
     }

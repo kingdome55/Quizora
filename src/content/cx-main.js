@@ -101,6 +101,7 @@
     processed.clear();
     F.clearMarks();
 
+    H.setEnabled?.(settings.pageHud === true);
     H.ensure();
     H.onStop(() => {
       if (running) stop('用户点击 HUD');

@@ -792,6 +792,7 @@
     passed = Math.max(0, Number(resume) || 0);
     lastReport = '';
     saveRun();
+    H.setEnabled?.(settings.pageHud === true);
     H.ensure();
     setBadge(true);
     H.onStop(() => {

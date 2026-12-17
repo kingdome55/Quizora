@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG = {
   examSkipAnswered: true,
   useCache: true,
   examScrollLoad: true,
+  pageHud: false,
   eduMaxAttempts: 3,
   eduUseReference: true,
   eduAutoUnlock: false,
