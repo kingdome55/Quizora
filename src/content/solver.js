@@ -1,7 +1,6 @@
 (() => {
   const NS = (window.__wg = window.__wg || {});
   if (NS.solver) return;
-  const A = NS.adapter;
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
 
   function hash(str) {
@@ -13,9 +12,13 @@
     return (h >>> 0).toString(16);
   }
 
-  function questionHash(question, options) {
-    const base =
-      norm(question) + '||' + options.map((o) => norm(typeof o === 'string' ? o : o.text)).sort().join('|');
+  function questionHash(type, question, options, blankCount) {
+    const base = [
+      type || '',
+      norm(question),
+      options.map((o) => norm(typeof o === 'string' ? o : o.text)).sort().join('|'),
+      type === 'blank' ? String(blankCount || 1) : ''
+    ].join('||');
     return hash(base);
   }
 
@@ -45,7 +48,6 @@
     }
     return null;
   }
-
   function lettersOf(text) {
     return String(text || '')
       .toUpperCase()
@@ -54,7 +56,6 @@
       .sort()
       .join('');
   }
-
   function ruleAnswer(parsed) {
     const scramble = extractScramble(parsed.question);
     if (scramble && parsed.options.length) {
@@ -67,15 +68,67 @@
     return null;
   }
 
+  function resolveType(parsed) {
+    if (parsed.type && parsed.type !== 'unknown') return parsed.type;
+    if (parsed.options.length >= 2) return 'single';
+    if (parsed.inputs?.length || parsed.input) {
+      if (parsed.inputKind === 'rich') return 'short';
+      return 'blank';
+    }
+    return 'unknown';
+  }
+
   async function decide(parsed) {
-    const isText = Boolean(parsed.input) && parsed.options.length < 2;
-    const hashKey = questionHash(parsed.question, isText ? [] : parsed.options);
+    const type = resolveType(parsed);
+    const optionTexts = type === 'single' || type === 'multiple' ? parsed.options.map((o) => o.text) : [];
+    const blankCount =
+      type === 'blank' ? Math.max(1, parsed.inputs?.length || parsed.blankCount || 1) : 0;
+    const hashKey = questionHash(type, parsed.question, optionTexts, blankCount);
 
     if (settings.useCache) {
       const res = await send({ type: 'GET_CACHE', hash: hashKey });
       const entry = res?.entry;
+      if (entry?.answer) {
+        const ans = entry.answer;
+        const confidence = entry.confidence ?? 0.9;
+        if (type === 'multiple' && Array.isArray(ans.indices) && ans.indices.length) {
+          const indices = ans.indices.filter((i) => Number.isInteger(i) && parsed.options[i]);
+          if (indices.length) {
+            return { indices, confidence, reason: entry.reason || '缓存命中', source: 'cache', hash: hashKey };
+          }
+        }
+        if (type === 'single' && Array.isArray(ans.indices) && parsed.options[ans.indices[0]]) {
+          return {
+            index: ans.indices[0],
+            confidence,
+            reason: entry.reason || '缓存命中',
+            source: 'cache',
+            hash: hashKey
+          };
+        }
+        if (type === 'blank' && Array.isArray(ans.blanks) && ans.blanks.length) {
+          return {
+            blanks: ans.blanks,
+            text: ans.blanks[0],
+            confidence,
+            reason: entry.reason || '缓存命中',
+            source: 'cache',
+            hash: hashKey
+          };
+        }
+      }
       if (entry?.answerText) {
-        if (isText) {
+        if (type === 'blank') {
+          return {
+            blanks: [entry.answerText],
+            text: entry.answerText,
+            confidence: entry.confidence ?? 0.9,
+            reason: entry.reason || '缓存命中',
+            source: 'cache',
+            hash: hashKey
+          };
+        }
+        if (type === 'short') {
           return {
             text: entry.answerText,
             confidence: entry.confidence ?? 0.9,
@@ -84,31 +137,38 @@
             hash: hashKey
           };
         }
-        const index = parsed.options.findIndex((o) => norm(o.text) === norm(entry.answerText));
-        if (index >= 0) {
-          return {
-            index,
-            confidence: entry.confidence ?? 0.9,
-            reason: entry.reason || '缓存命中',
-            source: 'cache',
-            hash: hashKey
-          };
+        if (type === 'single') {
+          const index = parsed.options.findIndex((o) => norm(o.text) === norm(entry.answerText));
+          if (index >= 0) {
+            return {
+              index,
+              confidence: entry.confidence ?? 0.9,
+              reason: entry.reason || '缓存命中',
+              source: 'cache',
+              hash: hashKey
+            };
+          }
         }
       }
     }
 
-    if (!isText) {
+    if (type === 'single') {
       const ruled = ruleAnswer(parsed);
       if (ruled) return { ...ruled, hash: hashKey };
     }
 
+    if (type === 'unknown') {
+      return { error: '未识别到可作答题型', source: 'none', hash: hashKey };
+    }
+
     const res = await send({
-      type: 'SOLVE',
+      type: 'SOLVE_EXAM',
       hash: hashKey,
       payload: {
         question: parsed.question,
-        options: isText ? [] : parsed.options.map((o) => o.text),
-        kind: isText ? 'text' : 'mc'
+        type,
+        options: optionTexts,
+        blankCount
       }
     });
 
@@ -116,15 +176,42 @@
       return { error: res?.error || '判题失败', source: 'none', hash: hashKey };
     }
 
-    if (res.text) {
-      return { text: res.text, confidence: res.confidence ?? 0.6, reason: res.reason, source: 'llm', hash: hashKey };
+    const confidence = res.confidence ?? 0.6;
+    const reason = res.reason;
+
+    if (type === 'multiple') {
+      const indices = Array.isArray(res.indices) ? res.indices : [];
+      const valid = [...new Set(indices)].filter((i) => Number.isInteger(i) && parsed.options[i]);
+      if (!valid.length) {
+        return { error: '模型返回的多选答案无效', source: 'none', hash: hashKey };
+      }
+      return { indices: valid, confidence, reason, source: 'llm', hash: hashKey };
     }
 
-    if (!Number.isInteger(res.index) || !parsed.options[res.index]) {
+    if (type === 'blank') {
+      let blanks = Array.isArray(res.blanks) ? res.blanks.map((x) => String(x ?? '').trim()) : [];
+      if (!blanks.length && res.text) blanks = [String(res.text).trim()];
+      blanks = blanks.filter(Boolean);
+      if (!blanks.length) {
+        return { error: '模型未给出填空答案', source: 'none', hash: hashKey };
+      }
+      return { blanks, text: blanks[0], confidence, reason, source: 'llm', hash: hashKey };
+    }
+
+    if (type === 'short') {
+      const text = String(res.text || '').trim();
+      if (!text) {
+        return { error: '模型未给出简答内容', source: 'none', hash: hashKey };
+      }
+      return { text, confidence, reason, source: 'llm', hash: hashKey };
+    }
+
+    const index =
+      Array.isArray(res.indices) && res.indices.length ? res.indices[0] : res.index;
+    if (!Number.isInteger(index) || !parsed.options[index]) {
       return { error: '模型返回的选项下标无效', source: 'none', hash: hashKey };
     }
-
-    return { index: res.index, confidence: res.confidence ?? 0.6, reason: res.reason, source: 'llm', hash: hashKey };
+    return { index, confidence, reason, source: 'llm', hash: hashKey };
   }
 
   NS.solver = { configure, decide };

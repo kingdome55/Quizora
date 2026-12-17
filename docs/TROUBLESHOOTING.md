@@ -340,6 +340,13 @@
 - 若页面仍有旧徽标，刷新页面（旧版内容脚本不会热更新）；启动时 `clearMarks()` 也会清理旧残留。
 - 若开启了“页面悬浮提示”，左下角状态卡片和头歌角标仍会显示；取消勾选并保存即可移除。
 
+### E17. Wayground 多选题只选一个 / 简答文本框识别不到
+
+- 0.7.21 起识别选项 `role="checkbox"`、`is-msq` 样式和题干 `Select all / 选择所有 / 多选` 等关键词，会依次点击全部正确选项再提交。
+- 简答题优先匹配 `.ProseMirror / .tiptap / .ql-editor / [role="textbox"][contenteditable="true"]`，并忽略页面常驻的 `#__anchor-input__`（`aria-hidden="true" tabindex="-1"`）干扰输入。
+- 简答写入使用 `execCommand('insertText')` 触发 Tiptap/ProseMirror 内部事务，提交按钮才会启用；结果页会自动点“下一个问题/Next”。
+- 若仍不生效：刷新 Wayground 页面加载新版内容脚本后再开始，并把侧边栏日志（题型、选项字母、是否有“没有可执行的答案”）发回。
+
 ### E16. 学习通滚动加载卡顿 / 不滚动 / 关闭后不能自动下一题
 
 - 0.7.20 起作答时不再调用 `scrollIntoView`，选项点击与输入框聚焦均使用 `preventScroll`，页面不会跟着题目上下跳动。

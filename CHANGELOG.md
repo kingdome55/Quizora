@@ -2,6 +2,32 @@
 
 本项目采用语义化版本。当前处于公开测试阶段（0.x），接口与行为仍可能调整。
 
+## [0.7.21] - 2026-12-17
+
+### Fixed（Wayground 题型覆盖）
+
+通过浏览器实际进入 Wayground 79 题对局，验证并抓取了以下真实 DOM 结构：
+
+- 单选：选项按钮 `button.option` + `role="radio"` + `aria-label="Option 1, ..."`。
+- 多选：选项按钮 `role="checkbox"`、`class` 含 `is-msq`，题干含 “Select all / Select all correct answers / 选择所有正确的选项”。
+- 填空：`input.fib-text-input`，`aria-label="空白 1"`，占位符 `输入答案...`。
+- 简答：`div.tiptap.ProseMirror[contenteditable="true"]`；页面常驻干扰项 `input#__anchor-input__`（`aria-hidden="true" tabindex="-1"`）。
+- 结果页：“提交”按钮与“下一个问题”按钮。
+
+对应修复：
+
+1. **多选识别**：`adapter.js` 新增题型判定 `single / multiple / blank / short`；任意选项 `role=checkbox`、选项样式 `is-msq/msq`，或题干含 `Select all / choose all / all that apply / 选择所有 / 多选` 等表述，均识别为多选。
+2. **多选写入**：`main.js` 支持依次点击全部正确选项（跳过已选，`aria-checked=true` / `is-selected` 判定已选），等待提交按钮可用后点击“提交”；日志输出 `多选 BC：...`。`solver.js` 改为统一调用 `SOLVE_EXAM`，多选返回 `indices` 数组。
+3. **填空题**：识别 `.fib-text-input` / `aria-label="空白 n"` / 占位符，支持多个空按 DOM 顺序填写；`solver.js` 传递 `blankCount` 并读取 `blanks` 数组。
+4. **简答题**：修复文本框识别——排除 `#__anchor-input__`、`aria-hidden="true"`、`tabindex="-1"` 的页面锚点输入，优先匹配 Tiptap/ProseMirror/quill 等 `contenteditable` 编辑器；写入改为 `execCommand('insertText')` 触发编辑器内部事务，使“提交”按钮启用；结果页自动点击“下一个问题 / Next”。
+5. **提示词**：`llm.js` 的 short 规则改为“用与题干相同的语言作答”（英文题用英文），避免 Wayground 英文简答输出中文。
+6. 单选择题、填空、简答均通过 `SOLVE_EXAM` 题型化判题与缓存；多选/填空/简答答案日志与演练建议显示完整。
+
+### Tested
+
+- 新增 `test16.mjs` 13 项全部通过：多选（role/Select all）、单选、简答（忽略 anchor input、选中 ProseMirror）、填空、solver 三类题型调用与解析、main 多选点击全部选项并提交。
+- 原有 HUD、页面无标识、学习通滚动/翻页、配置迁移等回归测试全部通过。
+
 ## [0.7.20] - 2026-12-17
 
 ### Fixed（静默作答跳动/卡顿、自动滚动不生效）

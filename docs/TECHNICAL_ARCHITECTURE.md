@@ -223,6 +223,7 @@ generic   → 任意 http/https
 5. **跨 realm 安全**：`setNativeValue` 以 `el.tagName` 判断类型，并从 `el.ownerDocument.defaultView` 取对应构造器原型上的原生 setter（修复 `Illegal invocation`）。
 6. **保存**：考试模式下，若题目容器内存在文字恰好为“保存”的按钮则点击并等待 700ms；**不点交卷**。
 7. **无页面标识（0.7.18）**：`mark()` 不再向题目插入“已填 / 跳过 / 失败”徽标，也不修改题目样式；状态只写入侧边栏日志。`clearMarks()` 仍会清理旧版遗留徽标。Wayground 的 `highlight()` 同样不再添加选项高亮边框。
+8. **Wayground 题型覆盖（0.7.21）**：`adapter.js` 的 `parse()` 返回 `type`（`single/multiple/blank/short`）；选项 `role=checkbox` / `is-msq` / 题干 `Select all` 识别多选；`.fib-text-input` 识别填空并支持多空；Tiptap/ProseMirror `contenteditable` 识别简答，排除 `#__anchor-input__`。`solver.js` 统一调用 `SOLVE_EXAM`，多选返回 `indices`、填空返回 `blanks`、简答返回 `text`。`main.js` 多选逐个点击全部命中选项后提交，简答使用 `execCommand('insertText')` 并自动点击结果页“下一个问题”。
 
 ## 8. 整卷调度（cx-main）
 

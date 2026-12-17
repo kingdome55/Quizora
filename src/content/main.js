@@ -10,7 +10,7 @@
   let timer = null;
   let busy = false;
   let runToken = 0;
-  let current = { sig: null, clickedAt: 0, retried: false, counter: null, startedAt: 0 };
+  let current = { sig: null, clickedAt: 0, retried: false, nextClicked: false, counter: null, startedAt: 0 };
   let lastDrySig = null;
   let lastAnswer = null;
   let questionNo = 0;
@@ -28,7 +28,7 @@
   };
   function sigOf(p) {
     const counter = p.counter ? `${p.counter.current}/${p.counter.total}` : '?';
-    return [counter, p.question, p.options.map((o) => o.text).join('§')].join('|');
+    return [p.type || '', counter, p.question, p.options.map((o) => o.text).join('§')].join('|');
   }
   function report(status, detail, tone) {
     const key = `${status}|${detail}|${tone}`;
@@ -67,6 +67,7 @@
       sig: sigOf(parsed),
       clickedAt: 0,
       retried: false,
+      nextClicked: false,
       counter: parsed.counter,
       startedAt: now
     };
@@ -85,7 +86,14 @@
     totalNo = 0;
     lastSeenAt = 0;
     lastReport = '';
-    current = { sig: null, clickedAt: 0, retried: false, counter: null, startedAt: Date.now() };
+    current = {
+      sig: null,
+      clickedAt: 0,
+      retried: false,
+      nextClicked: false,
+      counter: null,
+      startedAt: Date.now()
+    };
 
     H.setEnabled?.(settings.pageHud === true);
     H.ensure();
@@ -109,11 +117,57 @@
       busy = false;
     }
   }
+  function answerLabel(ans, parsed, limit = 90) {
+    let text = '';
+    if (Array.isArray(ans.indices)) {
+      text = ans.indices
+        .filter((i) => parsed.options[i])
+        .map((i) => `${String.fromCharCode(65 + i)}. ${parsed.options[i].text}`)
+        .join('；');
+    } else if (Array.isArray(ans.blanks)) {
+      text = ans.blanks.join(' / ');
+    } else if (ans.text) {
+      text = ans.text;
+    } else if (Number.isInteger(ans.index) && parsed.options[ans.index]) {
+      text = parsed.options[ans.index].text;
+    }
+    return String(text || '').slice(0, limit);
+  }
+  async function waitAndSubmit(token) {
+    for (let i = 0; i < 12; i += 1) {
+      if (!running || token !== runToken) return false;
+      const btn = A.findSubmitButton?.();
+      if (btn && !A.isLocked(btn)) {
+        A.clickEl(btn);
+        return true;
+      }
+      await sleep(120);
+    }
+    return A.submitInput();
+  }
   async function step(token) {
     if (token !== runToken) return;
 
+    // 结果页出现“下一个问题/Next”时优先进入下一题（简答题/论述题常见）
+    if (
+      current.clickedAt &&
+      Date.now() - current.clickedAt > 1000 &&
+      !current.nextClicked &&
+      !(totalNo && questionNo >= totalNo)
+    ) {
+      const nextBtn = A.findNextButton?.();
+      if (nextBtn && !A.isLocked(nextBtn)) {
+        current.nextClicked = true;
+        A.clickEl(nextBtn);
+        report(`第 ${questionNo || '?'} 题`, '进入下一题…', 'work');
+        schedule(700);
+        return;
+      }
+    }
+
     const parsed = A.parse();
-    if (!parsed.question || (parsed.options.length < 2 && !parsed.input)) {
+    const hasTextTarget = Boolean(parsed.input && (parsed.inputs.length || parsed.input));
+    if (!parsed.question || (parsed.options.length < 2 && !hasTextTarget)) {
       if (totalNo && questionNo >= totalNo && current.clickedAt && Date.now() - current.clickedAt > 3000) {
         finish();
         return;
@@ -152,9 +206,19 @@
         }
         if (waited > 8000 && !current.retried) {
           current.retried = true;
-          log('warn', '未检测到推进，重试点击');
-          if (lastAnswer && Number.isInteger(lastAnswer.index)) {
-            A.clickEl(parsed.options[lastAnswer.index]?.el);
+          log('warn', '未检测到推进，重试提交');
+          if (lastAnswer && Array.isArray(lastAnswer.indices)) {
+            for (const i of lastAnswer.indices) {
+              const opt = parsed.options[i];
+              if (opt && !A.isLocked(opt.el) && !A.isSelected(opt.el)) A.clickEl(opt.el);
+            }
+            await sleep(150);
+            await waitAndSubmit(token);
+          } else if (lastAnswer && Number.isInteger(lastAnswer.index)) {
+            const opt = parsed.options[lastAnswer.index];
+            if (opt && !A.isLocked(opt.el)) A.clickEl(opt.el);
+          } else if (lastAnswer && (lastAnswer.text || lastAnswer.blanks)) {
+            await waitAndSubmit(token);
           }
         }
         if (parsed.counter && parsed.counter.current === parsed.counter.total && waited > 4000) {
@@ -169,13 +233,20 @@
         sig,
         clickedAt: 0,
         retried: false,
+        nextClicked: false,
         counter: parsed.counter,
         startedAt: current.startedAt || now
       };
       lastDrySig = null;
       report(
         parsed.counter ? `第 ${parsed.counter.current}/${parsed.counter.total} 题` : '识别到题目',
-        '判题中…',
+        parsed.type === 'multiple'
+          ? '多选题 · 判题中…'
+          : parsed.type === 'blank'
+            ? '填空题 · 判题中…'
+            : parsed.type === 'short'
+              ? '简答题 · 判题中…'
+              : '判题中…',
         'work'
       );
     }
@@ -202,13 +273,14 @@
       if (Number.isInteger(ans.index) && parsed.options[ans.index]) {
         A.highlight(ans.index, parsed.options);
       }
-      const shown = ans.text || parsed.options[ans.index]?.text || '';
+      const shown = answerLabel(ans, parsed);
       report(`第 ${questionNo || '?'} 题`, `演练建议：${shown}`.slice(0, 90), 'work');
       log('info', `演练建议：${shown}（${ans.source}）`);
       schedule(1500);
       return;
     }
 
+    // 当前页已有答案但未点提交（例如多选题提交按钮曾禁用）→ 补提交一次
     const started = Date.now();
     const ans = await S.decide(parsed);
     if (!running || token !== runToken) return;
@@ -241,16 +313,72 @@
       return;
     }
 
-    if (ans.text && check.input) {
-      A.fillInput(check.input, ans.text);
-      await sleep(120);
-      A.submitInput();
-      log('info', `第 ${questionNo || '?'} 题 → 填空 ${ans.text}（${ans.source}）`);
-    } else if (Number.isInteger(ans.index) && parsed.options[ans.index]) {
-      A.clickEl(parsed.options[ans.index].el);
+    const type = check.type || parsed.type || 'single';
+    const qLabel = `第 ${questionNo || '?'} 题`;
+
+    if (type === 'multiple') {
+      const raw = Array.isArray(ans.indices)
+        ? ans.indices
+        : Number.isInteger(ans.index)
+          ? [ans.index]
+          : [];
+      const valid = [...new Set(raw)].filter((i) => Number.isInteger(i) && check.options[i]);
+      if (!valid.length) {
+        pause('没有可执行的多选答案');
+        return;
+      }
+      for (const i of valid) {
+        const opt = check.options[i];
+        if (A.isSelected(opt.el)) continue;
+        A.clickEl(opt.el);
+        await sleep(110);
+        if (!A.isSelected(opt.el)) {
+          try {
+            opt.el.click();
+          } catch {}
+          await sleep(90);
+        }
+      }
+      await sleep(150);
+      await waitAndSubmit(token);
+      const letters = valid.map((i) => String.fromCharCode(65 + i)).join('');
       log(
         'info',
-        `第 ${questionNo || '?'} 题 → ${parsed.options[ans.index].text}（${ans.source} ${Math.round(
+        `${qLabel} → 多选 ${letters}：${valid.map((i) => check.options[i].text).join('；')}（${ans.source} ${Math.round(
+          (ans.confidence ?? 0) * 100
+        )}%）`
+      );
+    } else if (
+      check.inputs?.length &&
+      (type === 'blank' || type === 'short' || Array.isArray(ans.blanks) || (ans.text && !Number.isInteger(ans.index)))
+    ) {
+      const blanks =
+        Array.isArray(ans.blanks) && ans.blanks.length ? ans.blanks.map((x) => String(x ?? '')) : [String(ans.text || '')];
+      const targets = check.inputs.length ? check.inputs : check.input ? [check.input] : [];
+      if (!targets.length) {
+        pause('没有可填写的输入框');
+        return;
+      }
+      const count = Math.min(targets.length, blanks.length);
+      for (let i = 0; i < count; i += 1) {
+        A.fillInput(targets[i], blanks[i]);
+        await sleep(90);
+      }
+      await sleep(220);
+      await waitAndSubmit(token);
+      if (type === 'blank') {
+        log('info', `${qLabel} → 填空 ${blanks.slice(0, count).join(' / ')}（${ans.source}）`);
+      } else {
+        log('info', `${qLabel} → 简答 ${(blanks[0] || '').slice(0, 100)}（${ans.source}）`);
+      }
+    } else if (Number.isInteger(ans.index) && check.options[ans.index]) {
+      A.clickEl(check.options[ans.index].el);
+      await sleep(120);
+      const btn = A.findSubmitButton?.();
+      if (btn && !A.isLocked(btn)) A.clickEl(btn);
+      log(
+        'info',
+        `${qLabel} → ${check.options[ans.index].text}（${ans.source} ${Math.round(
           (ans.confidence ?? 0) * 100
         )}%）`
       );
@@ -261,6 +389,7 @@
 
     current.clickedAt = Date.now();
     current.counter = parsed.counter;
+    current.nextClicked = false;
     report(`第 ${questionNo || '?'} 题`, `已作答 · ${ans.source}`, 'ok');
     schedule(700);
   }

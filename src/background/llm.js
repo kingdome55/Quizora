@@ -15,7 +15,7 @@ const EXAM_PROMPT = `你是严谨的考试答题助手，根据题型、题干�
 - judge（判断）：answer 只写“对”或“错”，也可以写选项字母；
 - blank（填空）：blanks 按空格顺序给出，只给要填入的词/短语，不要解释；数量必须严格等于题目要求的空格数；
   blanks 的每个元素只对应一个空，不要把多个空的答案合并成一个字符串，也不要用“；”“、”等分隔符塞进一个元素；
-- short（简答/论述）：text 用中文作答，分点陈述，80-200 字；
+- short（简答/论述）：text 用与题干相同的语言作答（英文题干用英文，可用 2-4 句或分点）；中文题干用中文，分点陈述，80-200 字；
 - 也兼容 indices（0 基下标），但优先使用 answer；
 - 计算/电路/图片题：先结合图片完成计算，只给最终结果；
 - 不确定时给出最可能的答案，并把 confidence 调低。`;
@@ -124,7 +124,7 @@ function buildExamMessages({ question, type, options, blankCount, images = [] })
     multiple: '本题是多选：answer 写全部正确选项字母，按字母顺序连写（如 ACD）。',
     judge: '本题是判断：answer 只写 对 或 错（也可写选项字母）。',
     blank: '本题是填空：每个空一个元素，数量严格等于空格数。',
-    short: '本题是简答：text 写中文答案。'
+    short: '本题是简答/论述：text 用与题干相同的语言作答；英文题干用英文，中文题干用中文。'
   };
   if (rules[type]) lines.push(`\n${rules[type]}`);
   if (images.length) lines.push('\n题干图片已附上，请结合图片理解题意。');
