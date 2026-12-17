@@ -130,8 +130,11 @@
     return pickQuestionNodes([...new Set(nodes)]);
   }
   let labelCache = { at: 0, blocks: [] };
+  function invalidate() {
+    labelCache = { at: 0, blocks: [] };
+  }
   function labelBlocks() {
-    if (Date.now() - labelCache.at < 1200) return labelCache.blocks;
+    if (Date.now() - labelCache.at < 3000) return labelCache.blocks;
     const labels = [];
     for (const root of roots()) {
       let all = [];
@@ -142,22 +145,31 @@
       }
       for (const el of all) {
         try {
-          if (!isVisible(el)) continue;
-          const head = norm(el.innerText).slice(0, 120);
+          // 先用 textContent 快速过滤，避免对全页每个元素调用 innerText/getComputedStyle 造成卡顿
+          const raw = String(el.textContent || '').trim();
+          if (!raw || raw.length > 80) continue;
+          const head = norm(raw).slice(0, 120);
           if (!head || !(LABEL_RE.test(head) || LABEL_BARE_RE.test(head))) continue;
           labels.push(el);
         } catch {}
       }
     }
     const leafLabels = labels.filter((el) => !labels.some((other) => other !== el && el.contains(other)));
+    const visibleLeaves = leafLabels.filter((el) => {
+      try {
+        return isVisible(el);
+      } catch {
+        return false;
+      }
+    });
     const blocks = [];
-    for (const label of leafLabels) {
+    for (const label of visibleLeaves) {
       let cur = label;
       let best = null;
       for (let i = 0; i < 7 && cur && cur !== document.body; i += 1) {
         cur = cur.parentElement;
         if (!cur) break;
-        if (leafLabels.some((other) => other !== label && cur.contains(other))) break;
+        if (visibleLeaves.some((other) => other !== label && cur.contains(other))) break;
         if (norm(cur.innerText).length > 3000) break;
         best = cur;
       }
@@ -665,5 +677,5 @@
     }
     return snap;
   }
-  NS.cxAdapter = { scan, snapshot, isAnswered, isSelected, collectInputs };
+  NS.cxAdapter = { scan, snapshot, isAnswered, isSelected, collectInputs, invalidate };
 })();

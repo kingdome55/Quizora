@@ -20,6 +20,143 @@
   const processed = new Set();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const rand = (min, max) => Math.floor(min + Math.random() * Math.max(1, max - min));
+
+  function scrollRange(c) {
+    const height = c.win
+      ? window.innerHeight || document.documentElement?.clientHeight || 0
+      : c.el.clientHeight;
+    const scrollHeight = c.win
+      ? document.scrollingElement?.scrollHeight || document.documentElement?.scrollHeight || 0
+      : c.el.scrollHeight;
+    const top = c.win ? window.scrollY || document.scrollingElement?.scrollTop || 0 : c.el.scrollTop;
+    return { top, max: Math.max(0, scrollHeight - height), height };
+  }
+
+  function setScroll(c, y) {
+    const target = Math.max(0, Math.round(y));
+    if (c.win) {
+      try {
+        window.scrollTo(0, target);
+      } catch {}
+      try {
+        const se = document.scrollingElement || document.documentElement;
+        if (se && Math.abs((window.scrollY || se.scrollTop) - target) > 2) se.scrollTop = target;
+      } catch {}
+      return;
+    }
+    try {
+      c.el.scrollTop = target;
+    } catch {}
+  }
+
+  // 找到真正的滚动容器：学习通常见是内部 div 滚动，window.scrollTo 对它们无效。
+  function scrollables() {
+    const out = [];
+    const seen = new Set();
+    const add = (el, win) => {
+      if (!el || seen.has(el)) return;
+      const probe = { el, win };
+      const { top, max, height } = scrollRange(probe);
+      if (max <= 24 || height < 120) return;
+      seen.add(el);
+      out.push({ ...probe, initial: top, range: max });
+    };
+    add(document.scrollingElement || document.documentElement, true);
+    try {
+      if (document.body && document.body.scrollHeight > document.body.clientHeight + 24) {
+        const style = getComputedStyle(document.body);
+        if (/(auto|scroll|overlay)/.test(style.overflowY)) add(document.body, false);
+      }
+    } catch {}
+    let nodes = [];
+    try {
+      nodes = [...document.querySelectorAll('div, section, main, article')];
+    } catch {}
+    for (const el of nodes) {
+      if (!el || el.closest?.('.__wg_hud')) continue;
+      if (el.clientHeight < 140 || el.clientWidth < 120) continue;
+      if (el.scrollHeight <= el.clientHeight + 24) continue;
+      let style;
+      try {
+        style = getComputedStyle(el);
+      } catch {
+        continue;
+      }
+      if (!/(auto|scroll|overlay)/.test(style.overflowY)) continue;
+      add(el, false);
+    }
+    const winItems = out.filter((c) => c.win);
+    const innerItems = out.filter((c) => !c.win).sort((a, b) => b.range - a.range);
+    return [...winItems, ...innerItems];
+  }
+
+  // 启动时渐进滚动到底再回到原位，触发懒加载，避免一次跳到底造成卡顿。
+  async function preloadScroll(tk) {
+    const containers = scrollables();
+    for (const c of containers) {
+      const start = scrollRange(c).top;
+      let y = start;
+      const startedAt = Date.now();
+      for (let step = 0; step < 48; step += 1) {
+        if (!running || tk !== token || Date.now() - startedAt > 7000) break;
+        const cur = scrollRange(c);
+        if (y >= cur.max - 2) break;
+        const stride = Math.max(240, Math.floor(cur.height * 0.75));
+        y = Math.min(cur.max, y + stride);
+        setScroll(c, y);
+        await sleep(110);
+      }
+      await sleep(120);
+      setScroll(c, start);
+    }
+  }
+
+  // 向下滚一屏，用于“关闭启动滚动加载”时仍能按需加载/进入下一批题目。
+  async function scrollNextBatch(tk) {
+    const containers = scrollables();
+    for (const c of containers) {
+      if (!running || tk !== token) return false;
+      const cur = scrollRange(c);
+      if (cur.top >= cur.max - 4) continue;
+      const stride = Math.max(240, Math.floor(cur.height * 0.75));
+      const next = Math.min(cur.max, cur.top + stride);
+      if (next <= cur.top + 2) continue;
+      setScroll(c, next);
+      await sleep(160);
+      return true;
+    }
+    return false;
+  }
+
+  function visibleButton(el) {
+    try {
+      if (!el || !el.isConnected) return false;
+      if (el.disabled || el.hasAttribute?.('disabled') || el.getAttribute?.('aria-disabled') === 'true') return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 12 || rect.height < 10) return false;
+      const style = getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity || 1) > 0.05;
+    } catch {
+      return false;
+    }
+  }
+
+  // 分页型测验（一次只显示一题）的“下一题 / 下一页”按钮。
+  function findNextButton() {
+    let nodes = [];
+    try {
+      nodes = [...document.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"]')];
+    } catch {}
+    for (const el of nodes) {
+      if (!visibleButton(el)) continue;
+      if (el.closest?.('.__wg_hud')) continue;
+      const text = String(el.innerText || el.value || el.textContent || '').replace(/\s+/g, '').trim();
+      if (!/^(下一题|下一页|下一关)$/.test(text)) continue;
+      return el;
+    }
+    return null;
+  }
+
   async function ensureDone() {
     if (doneLoaded) return;
     doneLoaded = true;
@@ -120,18 +257,28 @@
       if (fontInfo?.mapped) log('info', `字体解密已就绪：${fontInfo.mapped} 个字形`);
 
       if (settings.examScrollLoad) {
-        const y = window.scrollY;
-        window.scrollTo(0, document.body.scrollHeight);
-        await sleep(800);
-        window.scrollTo(0, y);
+        report('整卷模式', '正在滚动加载题目…', 'work');
+        await preloadScroll(tk);
+        A.invalidate?.();
       }
 
       const seen = new Set();
       await ensureDone();
-      for (let pass = 0; pass < 3; pass += 1) {
+      let nextClicks = 0;
+      let stalledClicks = 0;
+      let emptyScrolls = 0;
+
+      for (let pass = 0; pass < 80; pass += 1) {
         if (!running || tk !== token) return;
         const scan = A.scan();
         if (!scan.count && total === 0) {
+          // 页面可能懒加载：关闭预加载时先向下滚一屏再判定，避免误报“未识别到题目”。
+          const scrolled = settings.examScrollLoad ? false : await scrollNextBatch(tk);
+          if (scrolled) {
+            await sleep(220);
+            A.invalidate?.();
+            continue;
+          }
           stopWith(
             '未识别到题目',
             '当前页可能不是作答页，或没有可编辑的答案框；请点“探测”查看诊断',
@@ -140,6 +287,7 @@
           return;
         }
         total = Math.max(total, scan.count);
+        if (scan.questions.some((q) => !seen.has(q.key))) emptyScrolls = 0;
         report('整卷模式', `识别 ${scan.count} 题 · 已填 ${filled}`, 'work');
 
         let acted = false;
@@ -195,8 +343,53 @@
         }
 
         if (!running || tk !== token) return;
-        if (!acted) break;
-        await sleep(600);
+        if (acted) {
+          await sleep(250);
+          A.invalidate?.();
+          continue;
+        }
+
+        // 当前已加载题目处理完，尝试进入下一批：
+        // 1) 分页型测验：点击“下一题 / 下一页”
+        const nextBtn = findNextButton();
+        if (nextBtn && nextClicks < 40 && stalledClicks < 2) {
+          const beforeCount = scan.questions.length;
+          const beforeFirst = scan.questions[0]?.key || '';
+          try {
+            nextBtn.click();
+          } catch {
+            try {
+              nextBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            } catch {}
+          }
+          nextClicks += 1;
+          await sleep(650);
+          A.invalidate?.();
+          const after = A.scan();
+          const changed =
+            after.questions.length !== beforeCount || (after.questions[0]?.key || '') !== beforeFirst;
+          if (changed) {
+            stalledClicks = 0;
+            continue;
+          }
+          stalledClicks += 1;
+          if (stalledClicks < 2) continue;
+        }
+
+        // 2) 懒加载长页面：关闭启动滚动时也逐屏加载下一批，保证能自动继续下一题
+        const scrolled = await scrollNextBatch(tk);
+        if (scrolled) {
+          await sleep(220);
+          A.invalidate?.();
+          const rescan = A.scan();
+          if (rescan.questions.some((q) => !seen.has(q.key))) {
+            emptyScrolls = 0;
+            continue;
+          }
+          emptyScrolls += 1;
+          if (emptyScrolls < 6) continue;
+        }
+        break;
       }
 
       if (!running || tk !== token) return;
