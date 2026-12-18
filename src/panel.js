@@ -59,6 +59,7 @@ function fillConfig(cfg) {
   $('delay').value = String(clamped);
   $('delayOut').textContent = `${clamped.toFixed(1)}s`;
   $('dryRun').checked = Boolean(cfg.dryRun);
+  $('autoSubmit').checked = cfg.autoSubmit !== false;
   $('examSkip').checked = cfg.examSkipAnswered !== false;
   $('examScroll').checked = cfg.examScrollLoad !== false;
   $('pageHud').checked = cfg.pageHud === true;
@@ -121,6 +122,7 @@ async function saveConfig({ notify = true } = {}) {
       minDelay: Math.round(sec * 800),
       maxDelay: Math.round(sec * 1200),
       dryRun: $('dryRun').checked,
+      autoSubmit: $('autoSubmit').checked,
       examSkipAnswered: $('examSkip').checked,
       examScrollLoad: $('examScroll').checked,
       pageHud: $('pageHud').checked,
@@ -196,10 +198,11 @@ function renderSnapshot(s) {
   }
   const lines = [
     `URL: ${s.url}`,
+    `题型: ${s.type || '未知'}`,
     `题号: ${s.counter ? `${s.counter.current} / ${s.counter.total}` : '未识别'}`,
     `题干: ${s.question || '未识别'}`,
     `策略: ${s.strategy}`,
-    `输入框: ${s.input ? '有' : '无'}`,
+    `输入框: ${s.input ? '有' : '无'}${s.inputs ? `（${s.inputs} 个${s.inputKind ? ' · ' + s.inputKind : ''}）` : ''}`,
     '选项:'
   ];
   if (s.options.length) {
@@ -298,13 +301,29 @@ $('probeBtn').addEventListener('click', async () => {
     }
 
     const isExam = res.snapshot?.mode === 'exam';
-    const count = isExam ? res.snapshot?.count || 0 : res.snapshot?.options?.length || 0;
-    const ok = isExam ? count > 0 : count >= 2;
+    const snap = res.snapshot || {};
+    const optionCount = Array.isArray(snap.options) ? snap.options.length : 0;
+    const textTarget = Boolean(snap.input || snap.inputs > 0);
+    const isTextType = !isExam && optionCount < 2 && textTarget && snap.count > 0;
+    const count = isExam ? snap.count || 0 : optionCount;
+    const ok = isExam ? count > 0 : count >= 2 || isTextType;
+    const typeLabel =
+      snap.type === 'multiple'
+        ? '多选题'
+        : snap.type === 'single'
+          ? '单选题'
+          : snap.type === 'blank'
+            ? '填空题'
+            : snap.type === 'short'
+              ? '简答题'
+              : '题目';
     addLog({
       level: ok ? 'ok' : 'warn',
       text: isExam
         ? `探测完成：识别到 ${count} 道题`
-        : `探测完成：识别到 ${count} 个选项，策略 ${res.snapshot?.strategy || 'none'}`,
+        : isTextType
+          ? `探测完成：识别到${typeLabel}（${snap.inputs || 0} 个输入框 · ${snap.question?.slice(0, 40) || ''}）`
+          : `探测完成：识别到 ${count} 个选项，策略 ${snap.strategy || 'none'}`,
       ts: Date.now()
     });
     if (isExam && count === 0) {

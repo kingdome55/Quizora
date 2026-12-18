@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG = {
   minDelay: 1500,
   maxDelay: 3000,
   dryRun: false,
+  autoSubmit: true,
   examSkipAnswered: true,
   useCache: true,
   examScrollLoad: false,

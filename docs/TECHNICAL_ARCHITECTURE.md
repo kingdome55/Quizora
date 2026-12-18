@@ -224,6 +224,7 @@ generic   → 任意 http/https
 6. **保存**：考试模式下，若题目容器内存在文字恰好为“保存”的按钮则点击并等待 700ms；**不点交卷**。
 7. **无页面标识（0.7.18）**：`mark()` 不再向题目插入“已填 / 跳过 / 失败”徽标，也不修改题目样式；状态只写入侧边栏日志。`clearMarks()` 仍会清理旧版遗留徽标。Wayground 的 `highlight()` 同样不再添加选项高亮边框。
 8. **Wayground 题型覆盖（0.7.21）**：`adapter.js` 的 `parse()` 返回 `type`（`single/multiple/blank/short`）；选项 `role=checkbox` / `is-msq` / 题干 `Select all` 识别多选；`.fib-text-input` 识别填空并支持多空；Tiptap/ProseMirror `contenteditable` 识别简答，排除 `#__anchor-input__`。`solver.js` 统一调用 `SOLVE_EXAM`，多选返回 `indices`、填空返回 `blanks`、简答返回 `text`。`main.js` 多选逐个点击全部命中选项后提交，简答使用 `execCommand('insertText')` 并自动点击结果页“下一个问题”。
+9. **填空/简答单独识别（0.7.22）**：`snapshot()` 返回 `count: 1`（有题干/选项/输入框即算一题），`frame.js` 的 `usable()` 接受 `question/input/inputs`，不再要求选项 ≥2。新增 `autoSubmit` 配置（默认 `true`）：关闭时多选/填空/简答只作答不点击提交，状态等待手动提交，进入下一题后继续。
 
 ## 8. 整卷调度（cx-main）
 

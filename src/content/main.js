@@ -200,7 +200,7 @@
       if (sig !== current.sig && (moved || waited > 2500)) {
         resetFor(parsed, now);
       } else {
-        if (waited > 18000) {
+        if (waited > 18000 && settings.autoSubmit !== false) {
           pause('页面 18 秒未推进');
           return;
         }
@@ -340,13 +340,14 @@
         }
       }
       await sleep(150);
-      await waitAndSubmit(token);
+      const autoSubmit = settings.autoSubmit !== false;
+      if (autoSubmit) await waitAndSubmit(token);
       const letters = valid.map((i) => String.fromCharCode(65 + i)).join('');
       log(
         'info',
         `${qLabel} → 多选 ${letters}：${valid.map((i) => check.options[i].text).join('；')}（${ans.source} ${Math.round(
           (ans.confidence ?? 0) * 100
-        )}%）`
+        )}%${autoSubmit ? '' : ' · 未提交'}）`
       );
     } else if (
       check.inputs?.length &&
@@ -365,22 +366,31 @@
         await sleep(90);
       }
       await sleep(220);
-      await waitAndSubmit(token);
+      const autoSubmit = settings.autoSubmit !== false;
+      if (autoSubmit) await waitAndSubmit(token);
       if (type === 'blank') {
-        log('info', `${qLabel} → 填空 ${blanks.slice(0, count).join(' / ')}（${ans.source}）`);
+        log(
+          'info',
+          `${qLabel} → 填空 ${blanks.slice(0, count).join(' / ')}（${ans.source}${autoSubmit ? '' : ' · 未提交'}）`
+        );
       } else {
-        log('info', `${qLabel} → 简答 ${(blanks[0] || '').slice(0, 100)}（${ans.source}）`);
+        log(
+          'info',
+          `${qLabel} → 简答 ${(blanks[0] || '').slice(0, 100)}（${ans.source}${autoSubmit ? '' : ' · 未提交'}）`
+        );
       }
     } else if (Number.isInteger(ans.index) && check.options[ans.index]) {
       A.clickEl(check.options[ans.index].el);
       await sleep(120);
-      const btn = A.findSubmitButton?.();
-      if (btn && !A.isLocked(btn)) A.clickEl(btn);
+      if (settings.autoSubmit !== false) {
+        const btn = A.findSubmitButton?.();
+        if (btn && !A.isLocked(btn)) A.clickEl(btn);
+      }
       log(
         'info',
         `${qLabel} → ${check.options[ans.index].text}（${ans.source} ${Math.round(
           (ans.confidence ?? 0) * 100
-        )}%）`
+        )}%${settings.autoSubmit === false ? ' · 未提交' : ''}）`
       );
     } else {
       pause('没有可执行的答案');
@@ -390,7 +400,11 @@
     current.clickedAt = Date.now();
     current.counter = parsed.counter;
     current.nextClicked = false;
-    report(`第 ${questionNo || '?'} 题`, `已作答 · ${ans.source}`, 'ok');
+    report(
+      `第 ${questionNo || '?'} 题`,
+      settings.autoSubmit === false ? `已作答 · 等待手动提交` : `已作答 · ${ans.source}`,
+      'ok'
+    );
     schedule(700);
   }
 

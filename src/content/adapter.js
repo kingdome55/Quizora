@@ -466,8 +466,10 @@
   }
   function snapshot() {
     const parsed = parse();
+    const hasQuestion = Boolean(parsed.question || parsed.options.length || parsed.input);
     return {
       url: parsed.url,
+      count: hasQuestion ? 1 : 0,
       counter: parsed.counter ? { current: parsed.counter.current, total: parsed.counter.total } : null,
       question: parsed.question,
       type: parsed.type,

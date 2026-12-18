@@ -3,7 +3,9 @@ const cache = new Map();
 function usable(snapshot) {
   if (!snapshot) return false;
   if (Number.isFinite(snapshot.count) && snapshot.count > 0) return true;
-  return Array.isArray(snapshot.options) && snapshot.options.length > 0;
+  if (Array.isArray(snapshot.options) && snapshot.options.length > 0) return true;
+  // 填空/简答题没有选项，只要识别到题干或输入框也应视为可用题目
+  return Boolean(snapshot.question || snapshot.input || snapshot.inputs > 0);
 }
 
 function weight(snapshot) {
